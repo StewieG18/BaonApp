@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="@drawable/widget_panel" android:padding="14dp">
+    <LinearLayout android:id="@+id/open_app" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/widget_title" android:textSize="13sp" android:textColor="#D5F98D"/>
+        <TextView android:id="@+id/money" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="22sp" android:textStyle="bold" android:textColor="#FFFFFF"/>
+    </LinearLayout>
+    <TextView android:id="@+id/add" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="@string/widget_action" android:textColor="#004F43" android:textStyle="bold"
+        android:gravity="center" android:paddingHorizontal="12dp" android:minHeight="48dp"
+        android:background="@drawable/widget_button"/>
+</LinearLayout>

@@ -1,5 +1,8 @@
 <resources>
     <string name="app_name">Baon</string>
+    <string name="widget_title">Baon · Available balance</string>
+    <string name="widget_action">+ Expense</string>
+    <string name="widget_description">Check your balance and log an expense</string>
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#F6F7F2</item>
         <item name="android:windowLightStatusBar">true</item>

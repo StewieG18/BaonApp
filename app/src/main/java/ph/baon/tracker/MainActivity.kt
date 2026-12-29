@@ -1,7 +1,13 @@
 package ph.baon.tracker
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.content.Intent
+import android.view.WindowManager
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.material.icons.automirrored.rounded.EventNote
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,11 +34,43 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private var locked by mutableStateOf(false)
+    private var addExpense by mutableStateOf(false)
+
+    fun protectWindow() {
+        if (Lock(this).enabled) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    fun lockNow() {
+        locked = Lock(this).enabled
+    }
+
+    override fun onStop() {
+        lockNow()
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        addExpense = intent.action == ADD_EXPENSE
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.light(0, 0))
-        setContent { MaterialTheme(colorScheme = Palette) { Tracker() } }
+        lockNow()
+        protectWindow()
+        addExpense = savedInstanceState == null && intent.action == ADD_EXPENSE
+        setContent {
+            MaterialTheme(colorScheme = Palette) {
+                val holder = rememberSaveableStateHolder()
+                if (locked) UnlockScreen(this) { locked = false }
+                else holder.SaveableStateProvider("content") {
+                    Tracker(this, addExpense, { addExpense = false })
+                }
+            }
+        }
     }
 }
 
@@ -40,7 +78,8 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Rounded.Home),
     Activity("Activity", Icons.AutoMirrored.Rounded.ReceiptLong),
     Goals("Goals", Icons.Rounded.Savings),
-    Plan("Plan", Icons.Rounded.EventNote)
+    Plan("Plan", Icons.AutoMirrored.Rounded.EventNote),
+    More("More", Icons.Rounded.MoreHoriz)
 }
 
 sealed class Page(val title: String) {
@@ -57,11 +96,20 @@ sealed class Page(val title: String) {
 }
 
 @Composable
-fun Tracker(vm: TrackerModel = viewModel()) {
+fun Tracker(activity: MainActivity, addExpense: Boolean, consumed: () -> Unit, vm: TrackerModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val book = state ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
-    var page by remember { mutableStateOf<Page?>(null) }
+    var page by vm.page
+    LaunchedEffect(addExpense) {
+        if (addExpense) {
+            page = Page.Spend
+            consumed()
+        }
+    }
+    LaunchedEffect(book) {
+        withContext(Dispatchers.IO) { BalanceWidget.refresh(activity) }
+    }
     var section by rememberSaveable { mutableStateOf("School") }
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -158,7 +206,13 @@ fun Tracker(vm: TrackerModel = viewModel()) {
                                 items(entries) { HistoryItem(it, open) }
                             }
                             Tab.Plan -> planItems(book, vm, open, section) { section = it }
+                            Tab.More -> {
+                                item { Insights(book) }
+                                item { Utilities(activity, book, vm) }
+                                item { LockPanel(activity, false) }
+                            }
                             Tab.Goals -> {
+                                item { Milestones(book) }
                                 item { Action("New goal", Icons.Rounded.Add) { open(Page.Target) } }
                                 if (book.goals.isEmpty()) item {
                                     Panel { Title("Save for something"); Hint("Set a target and a deadline, then add your first deposit.") }
@@ -216,8 +270,8 @@ fun GoalPanel(goal: Goal, book: Ledger, open: (Page) -> Unit) {
                 Title(goal.name)
                 Hint("By " + goal.deadline.pretty())
             }
-            val progress = book.progress(goal)
-            Text(if (progress == 1f) "Reached" else "${(progress * 100).toInt()}%", color = Leaf, fontWeight = FontWeight.Bold)
+            val percent = book.percent(goal)
+            Text(if (percent == 100L) "Reached" else "$percent%", color = Leaf, fontWeight = FontWeight.Bold)
         }
         LinearProgressIndicator(progress = { book.progress(goal) }, modifier = Wide.height(10.dp), trackColor = Mint)
         Text(book.inGoal(goal.id).php() + " of " + goal.target.php())

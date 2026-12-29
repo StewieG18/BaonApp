@@ -11,6 +11,7 @@ import java.io.File
 import java.util.UUID
 
 class TrackerModel(app: Application) : AndroidViewModel(app) {
+    val page = androidx.compose.runtime.mutableStateOf<Page?>(null)
     private val db = BaonDb.get(app)
     private val clock = flow {
         while (true) {

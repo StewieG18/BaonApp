@@ -25,6 +25,14 @@ class LedgerTest {
         }
     }
 
+    @Test fun oneCentShortOfGoalIsNotComplete() {
+        val goal = Goal("Tuition",MAX_ENTRY,d,1)
+        val book = Ledger(goals=listOf(goal), transfers=listOf(Transfer(1,MAX_ENTRY-1,d,true)),day=d)
+        assertEquals(99L, book.percent(goal))
+        assertEquals(100L, book.percent(goal.copy(target=1)))
+        assertEquals(0L, Ledger().percent(goal))
+    }
+
     @Test fun zeroAndOverspending() {
         val empty = Ledger(day = d)
         assertEquals(0L, empty.balance)

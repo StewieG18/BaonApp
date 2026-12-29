@@ -121,10 +121,11 @@ data class Ledger(
     val debtChange = debts.filter { it.day <= day }.total { it.effect(outstanding(it)) }
     val balance = Math.addExact(Math.subtractExact(Math.subtractExact(income, spent), saved), debtChange)
     val buttons = defaults.map { default -> presets.find { it.slot == default.slot } ?: default }
-    val top = posted.groupBy { it.category }.mapValues { (_, items) -> items.total { it.amount } }
-        .maxByOrNull { it.value }?.key
+    val top = posted.groupBy { it.category.lowercase() }.mapValues { (_, items) -> items.total { it.amount } }
+        .maxByOrNull { it.value }?.key?.let { key -> posted.first { it.category.lowercase() == key }.category }
     fun inGoal(id: Long) = transfers.filter { it.goalId == id && it.day <= day }.total { it.saved }
     fun progress(goal: Goal) = (inGoal(goal.id).toFloat() / goal.target).coerceIn(0f, 1f)
+    fun percent(goal: Goal) = inGoal(goal.id).coerceIn(0,goal.target) * 100 / goal.target
 
     fun history(limit: Int = Int.MAX_VALUE): List<Entry> = buildList {
         posted.forEach {

@@ -29,14 +29,16 @@ class FlowTest {
     }
     private fun nav(label: String) {
         await(label)
-        rule.onNodeWithText(label).performClick()
+        rule.onNode(hasText(label) and hasClickAction()).performClick()
     }
     private fun input(tag: String, text: String) {
         rule.onNodeWithTag(tag).performScrollTo().performTextReplacement(text)
     }
     private fun save(amount: String) {
         input("amount",amount)
-        rule.onNodeWithTag("save").performScrollTo().performClick()
+        rule.onNodeWithTag("amount").assertTextContains(amount)
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.onNodeWithTag("save").performScrollTo().assertIsDisplayed().performClick()
         await("Home")
     }
     private fun balance(expected: String) {
@@ -55,6 +57,100 @@ class FlowTest {
             bitmap.compress(Bitmap.CompressFormat.PNG,100,it)
         }
         bitmap.recycle()
+    }
+
+    private fun scroll(label: String) {
+        rule.onNodeWithTag("list").performScrollToNode(hasText(label))
+    }
+
+    @Test fun insightsFlow() {
+        val db = BaonDb.get(context).books()
+        val today = today()
+        kotlinx.coroutines.runBlocking {
+            db.expense(Expense(3000,"Food",today))
+            db.expense(Expense(8000,"Fare",today-7))
+            val goal = db.goal(Goal("Books",3000,today))
+            for (i in 0L..2L) db.transfer(Transfer(goal,1000,today-i,true))
+        }
+        balance("−₱140.00")
+        nav("Goals")
+        await("3-day savings streak")
+        await("Three days")
+        await("Goal reached")
+        shot("badges")
+        nav("More")
+        await("₱50.00 less than last week")
+        shot("weekly")
+        tap("Monthly")
+        await("Last six months · Expenses only")
+        shot("monthly")
+        scroll("App lock")
+        rule.onNodeWithText("Enable lock").performScrollTo()
+        shot("tools")
+    }
+
+    @org.junit.After fun removeTestPin() {
+        val lock = Lock(context)
+        if (lock.enabled) org.junit.Assert.assertNull(lock.disable("482603"))
+    }
+
+    @Test fun pinFlow() {
+        nav("More")
+        scroll("Enable lock")
+        input("pin","482603")
+        input("confirmPin","482603")
+        tap("Enable lock")
+        await("Lock now")
+        tap("Lock now")
+        await("Unlock Baon")
+        rule.onNodeWithTag("balance").assertDoesNotExist()
+        input("pin","000000")
+        tap("Unlock")
+        await("Incorrect PIN.")
+        input("pin","482603")
+        tap("Unlock")
+        await("Home")
+        nav("More")
+        scroll("Remove PIN")
+        input("pin","482603")
+        tap("Remove PIN")
+        await("Enable lock")
+    }
+
+    @Test fun widgetButtonAndBalance() {
+        rule.runOnUiThread {
+            val parent = rule.activity.findViewById<android.widget.FrameLayout>(android.R.id.content)
+            val views = BalanceWidget.views(context, 12345L).apply(rule.activity,parent)
+            parent.addView(views,android.widget.FrameLayout.LayoutParams(-1,400))
+            org.junit.Assert.assertEquals("₱123.45",views.findViewById<android.widget.TextView>(R.id.money).text.toString())
+            org.junit.Assert.assertTrue(views.findViewById<android.view.View>(R.id.add).performClick())
+            parent.removeView(views)
+        }
+        await("Add expense")
+        save("25.50")
+        balance("−₱25.50")
+    }
+
+    @Test fun receiptFlow() {
+        val uri = android.net.Uri.fromFile(File(context.cacheDir,"sample.png").also { file ->
+            val bitmap = Bitmap.createBitmap(100,130,Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(android.graphics.Color.GREEN)
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+            bitmap.recycle()
+        })
+        val db = BaonDb.get(context).books()
+        val vm = TrackerModel(context.applicationContext as android.app.Application)
+        kotlinx.coroutines.runBlocking {
+            with(vm) { db.record(Expense(1500,"Supplies",today(),"Receipt test"),uri) }
+        }
+        File(context.cacheDir,"sample.png").delete()
+        balance("−₱15.00")
+        nav("Activity")
+        tap("Supplies")
+        await("Expense details")
+        rule.waitUntil(15000) { rule.onAllNodesWithContentDescription("Receipt").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Receipt").assertIsDisplayed()
+        shot("receipt")
     }
 
     @Test fun budgetFlow() {
