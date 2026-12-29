@@ -16,8 +16,50 @@ abstract class Books {
     @Query("SELECT * FROM Goal ORDER BY deadline") abstract suspend fun goals(): List<Goal>
     @Query("SELECT * FROM Transfer ORDER BY id DESC") abstract suspend fun transfers(): List<Transfer>
 
+    @Upsert abstract suspend fun preset(value: Preset)
+    @Upsert abstract suspend fun budget(value: Budget)
+    @Insert abstract suspend fun bill(value: Bill): Long
+    @Insert abstract suspend fun debt(value: Debt): Long
+    @Insert protected abstract suspend fun insertPayment(value: Repayment)
+    @Insert abstract suspend fun reviewed(value: MonthReview)
+    @Query("SELECT * FROM Preset") abstract suspend fun presets(): List<Preset>
+    @Query("SELECT * FROM Budget ORDER BY category") abstract suspend fun budgets(): List<Budget>
+    @Query("SELECT * FROM Bill ORDER BY expenseId IS NOT NULL, due") abstract suspend fun bills(): List<Bill>
+    @Query("SELECT * FROM Debt ORDER BY id DESC") abstract suspend fun debts(): List<Debt>
+    @Query("SELECT * FROM Repayment ORDER BY id DESC") abstract suspend fun repayments(): List<Repayment>
+    @Query("SELECT * FROM MonthReview") abstract suspend fun reviews(): List<MonthReview>
+    @Query("UPDATE Bill SET expenseId = :expense WHERE id = :id AND expenseId IS NULL")
+    protected abstract suspend fun attach(id: Long, expense: Long): Int
+
     @Transaction
-    open suspend fun snapshot(day: Long) = Ledger(allowances(), expenses(), goals(), transfers(), day)
+    open suspend fun payBill(id: Long, day: Long) {
+        val bill = bills().first { it.id == id }
+        require(bill.expenseId == null) { "Already paid." }
+        val expenseId = expense(Expense(bill.amount, "School", day, bill.name))
+        check(attach(id, expenseId) == 1)
+    }
+
+    @Transaction
+    open suspend fun repay(value: Repayment) {
+        val book = snapshot(value.day)
+        val debt = book.debts.first { it.id == value.debtId }
+        require(value.day >= debt.day && value.amount <= book.outstanding(debt)) {
+            "Payment exceeds the remaining debt."
+        }
+        insertPayment(value)
+    }
+
+    @Transaction
+    open suspend fun sweep(day: Long, goalId: Long, expected: Long) {
+        val book = snapshot(day)
+        require(book.surplus == expected && expected > 0) { "Balance changed. Review the new amount." }
+        reviewed(MonthReview(book.monthStart - 1))
+        transfer(Transfer(goalId, expected, day, true))
+    }
+
+    @Transaction
+    open suspend fun snapshot(day: Long) = Ledger(allowances(), expenses(), goals(), transfers(), day,
+        presets(), budgets(), bills(), debts(), repayments(), reviews())
 
     @Transaction
     open suspend fun transfer(value: Transfer) {
@@ -29,10 +71,13 @@ abstract class Books {
     }
 }
 
-@Database(entities = [Allowance::class, Expense::class, Goal::class, Transfer::class], version = 1)
+@Database(entities = [Allowance::class, Expense::class, Goal::class, Transfer::class,
+    Preset::class, Budget::class, Bill::class, Debt::class, Repayment::class, MonthReview::class],
+    version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
 abstract class BaonDb : RoomDatabase() {
     abstract fun books(): Books
-    fun watch(day: Long) = invalidationTracker.createFlow("Allowance", "Expense", "Goal", "Transfer")
+    fun watch(day: Long) = invalidationTracker.createFlow("Allowance", "Expense", "Goal", "Transfer",
+        "Preset", "Budget", "Bill", "Debt", "Repayment", "MonthReview")
         .map { books().snapshot(day) }
 
     companion object {

@@ -24,6 +24,34 @@ class RoomTest {
         assertEquals(0L,dao.snapshot(107).balance)
     }
 
+    @Test fun billIsPaidOnceAndSafeAmountStable() = runBlocking {
+        dao.put(Allowance(10000,1,Frequency.Weekly))
+        val id = dao.bill(Bill("Fee",3000,2))
+        assertEquals(1000L, dao.snapshot(1).safe)
+        dao.payBill(id,1)
+        assertTrue(runCatching { dao.payBill(id,1) }.isFailure)
+        val paid = dao.snapshot(1)
+        assertEquals(1000L,paid.safe)
+        assertEquals(paid.expenses.single().id,paid.bills.single().expenseId)
+        assertEquals(7000L,paid.balance)
+    }
+
+    @Test fun atomicSweepAndPartialPayments() = runBlocking {
+        val jan = java.time.LocalDate.of(2025,1,1).toEpochDay()
+        dao.put(Allowance(5000,jan-1,Frequency.Once))
+        val id = dao.debt(Debt("Kai",1000,true,jan))
+        dao.repay(Repayment(id,300,jan))
+        assertTrue(runCatching { dao.repay(Repayment(id,701,jan)) }.isFailure)
+        assertEquals(4300L,dao.snapshot(jan).surplus)
+        val goal = dao.goal(Goal("Tablet",5000,jan+30))
+        dao.sweep(jan,goal,4300)
+        assertTrue(runCatching { dao.sweep(jan,goal,4300) }.isFailure)
+        val result = dao.snapshot(jan)
+        assertEquals(0L,result.balance)
+        assertEquals(4300L,result.saved)
+        assertEquals(1,result.reviews.size)
+    }
+
     @Test fun transfersAndReceiptPersist() = runBlocking {
         val id = dao.goal(Goal("Book",500,10))
         dao.expense(Expense(120,"Food",1,"Canteen","image.jpg"))

@@ -106,13 +106,21 @@ data class Ledger(
     val expenses: List<Expense> = emptyList(),
     val goals: List<Goal> = emptyList(),
     val transfers: List<Transfer> = emptyList(),
-    val day: Long = today()
+    val day: Long = today(),
+    val presets: List<Preset> = emptyList(),
+    val budgets: List<Budget> = emptyList(),
+    val bills: List<Bill> = emptyList(),
+    val debts: List<Debt> = emptyList(),
+    val repayments: List<Repayment> = emptyList(),
+    val reviews: List<MonthReview> = emptyList()
 ) {
     val income = allowances.total { Math.multiplyExact(it.count(day), it.amount) }
     val posted = expenses.filter { it.day <= day }
     val spent = posted.total { it.amount }
     val saved = transfers.filter { it.day <= day }.total { it.saved }
-    val balance = Math.subtractExact(Math.subtractExact(income, spent), saved)
+    val debtChange = debts.filter { it.day <= day }.total { it.effect(outstanding(it)) }
+    val balance = Math.addExact(Math.subtractExact(Math.subtractExact(income, spent), saved), debtChange)
+    val buttons = defaults.map { default -> presets.find { it.slot == default.slot } ?: default }
     val top = posted.groupBy { it.category }.mapValues { (_, items) -> items.total { it.amount } }
         .maxByOrNull { it.value }?.key
     fun inGoal(id: Long) = transfers.filter { it.goalId == id && it.day <= day }.total { it.saved }
@@ -125,6 +133,13 @@ data class Ledger(
         val names = goals.associate { it.id to it.name }
         transfers.filter { it.day <= day }.forEach {
             add(Entry(names[it.goalId].orEmpty(), if (it.deposit) "Deposit" else "Withdrawal", -it.saved, it.day))
+        }
+        debts.filter { it.day <= day }.forEach { debt ->
+            add(Entry(debt.person, if (debt.lent) "Lent" else "Borrowed", debt.effect(debt.amount), debt.day))
+            repayments.filter { it.debtId == debt.id && it.day <= day }.forEach {
+                add(Entry(debt.person, if (debt.lent) "Repayment received" else "Repayment made",
+                    -debt.effect(it.amount), it.day))
+            }
         }
         allowances.forEach { a ->
             a.dates(day).take(limit).forEach {

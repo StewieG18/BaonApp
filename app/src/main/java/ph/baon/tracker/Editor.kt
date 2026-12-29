@@ -58,6 +58,9 @@ fun Choices(options: List<String>, current: String, select: (String) -> Unit) {
 
 @Composable
 fun Editor(page: Page, vm: TrackerModel, book: Ledger, close: () -> Unit) {
+    if (page is Page.Shortcut || page is Page.Limit || page == Page.Loan || page == Page.School || page is Page.Pay) {
+        return PlanEditor(page, vm, book, close)
+    }
     val existing = (page as? Page.Income)?.item
     var amount by rememberSaveable { mutableStateOf(existing?.amount?.decimal().orEmpty()) }
     var day by rememberSaveable { mutableLongStateOf(existing?.start ?: book.day) }

@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
 enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Rounded.Home),
     Activity("Activity", Icons.AutoMirrored.Rounded.ReceiptLong),
-    Goals("Goals", Icons.Rounded.Savings)
+    Goals("Goals", Icons.Rounded.Savings),
+    Plan("Plan", Icons.Rounded.EventNote)
 }
 
 sealed class Page(val title: String) {
@@ -47,6 +48,11 @@ sealed class Page(val title: String) {
     data object Spend : Page("Add expense")
     data class Detail(val item: Expense) : Page("Expense details")
     data object Target : Page("New goal")
+    data class Shortcut(val preset: Preset) : Page("Edit quick add")
+    data class Limit(val budget: Budget? = null) : Page("Monthly limit")
+    data object School : Page("School expense")
+    data object Loan : Page("New debt")
+    data class Pay(val debt: Debt) : Page("Record payment")
     data class Move(val goal: Goal, val deposit: Boolean) : Page(if (deposit) "Deposit" else "Withdraw")
 }
 
@@ -56,6 +62,7 @@ fun Tracker(vm: TrackerModel = viewModel()) {
     val book = state ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var page by remember { mutableStateOf<Page?>(null) }
+    var section by rememberSaveable { mutableStateOf("School") }
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -107,7 +114,13 @@ fun Tracker(vm: TrackerModel = viewModel()) {
                         when (tab) {
                             Tab.Home -> {
                                 item { BalanceCard(book) }
+                                item { SafePanel(book) }
                                 item { AddButtons(open) }
+                                item { QuickAdd(book, vm, open) }
+                                items(book.budgets.filter { it.threshold(book.used(it)) != 0 }) {
+                                    BudgetWarning(it, book)
+                                }
+                                if (book.surplus > 0) item { Rollover(book, vm, open) }
                                 item {
                                     Line {
                                         Title("Recent activity", Modifier.weight(1f))
@@ -144,6 +157,7 @@ fun Tracker(vm: TrackerModel = viewModel()) {
                                 if (entries.isEmpty()) item { Hint("Nothing recorded yet.") }
                                 items(entries) { HistoryItem(it, open) }
                             }
+                            Tab.Plan -> planItems(book, vm, open, section) { section = it }
                             Tab.Goals -> {
                                 item { Action("New goal", Icons.Rounded.Add) { open(Page.Target) } }
                                 if (book.goals.isEmpty()) item {
