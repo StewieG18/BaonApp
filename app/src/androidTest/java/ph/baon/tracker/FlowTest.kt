@@ -151,6 +151,74 @@ class FlowTest {
         rule.waitUntil(15000) { rule.onAllNodesWithContentDescription("Receipt").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Receipt").assertIsDisplayed()
         shot("receipt")
+        val receipt = kotlinx.coroutines.runBlocking { db.expenses().single().receipt!! }
+        val copy = File(context.filesDir,receipt)
+        org.junit.Assert.assertTrue(copy.exists())
+        tap("Undo expense")
+        nav("Cancel")
+        await("Expense details")
+        org.junit.Assert.assertTrue(copy.exists())
+        tap("Undo expense")
+        nav("Remove")
+        await("Nothing recorded yet.")
+        org.junit.Assert.assertFalse(copy.exists())
+        nav("Home")
+        balance("₱0.00")
+    }
+
+    private fun choosePreset(slot: Int, name: String, amount: String, category: String) {
+        rule.onNodeWithTag("preset$slot").performScrollTo().performClick()
+        await("Add $name?")
+        rule.onNodeWithText("Record $amount under $category for today?").assertIsDisplayed()
+    }
+
+    @Test fun confirmCancelAndUndoQuickAdds() {
+        val db = BaonDb.get(context).books()
+        for (preset in defaults) {
+            choosePreset(preset.slot, preset.name, preset.amount.php(), preset.category)
+            if (preset.slot == 2) shot("confirmLunch")
+            org.junit.Assert.assertTrue(kotlinx.coroutines.runBlocking { db.expenses().isEmpty() })
+            nav("Cancel")
+            balance("₱0.00")
+            org.junit.Assert.assertTrue(kotlinx.coroutines.runBlocking { db.expenses().isEmpty() })
+
+            choosePreset(preset.slot, preset.name, preset.amount.php(), preset.category)
+            nav("Add expense")
+            balance((-preset.amount).php())
+            val row = kotlinx.coroutines.runBlocking { db.expenses().single() }
+            org.junit.Assert.assertEquals(preset.category,row.category)
+            org.junit.Assert.assertEquals(preset.name,row.note)
+            await("Added ${preset.name} · ${preset.amount.php()}")
+            if (preset.slot == 2) shot("undoLunch")
+            nav("Undo")
+            balance("₱0.00")
+            await("Removed ${preset.amount.php()} expense.")
+            org.junit.Assert.assertTrue(kotlinx.coroutines.runBlocking { db.expenses().isEmpty() })
+        }
+    }
+
+    @Test fun undoManualExpenseAndReopenBill() {
+        tap("Allowance")
+        tap("Weekly")
+        save("700")
+        tap("Expense")
+        save("30.75")
+        balance("₱669.25")
+        nav("Undo")
+        balance("₱700.00")
+        nav("Plan")
+        tap("Add school expense")
+        input("name","Project")
+        save("70")
+        tap("Mark paid")
+        nav("Pay now")
+        await("Paid · recorded under School")
+        nav("Undo")
+        await("Set aside ₱70.00 per week")
+        rule.onNodeWithText("Mark paid").assertIsDisplayed()
+        nav("Home")
+        balance("₱700.00")
+        rule.onNodeWithTag("safe").assertTextEquals("₱90.00")
     }
 
     @Test fun budgetFlow() {
@@ -164,7 +232,8 @@ class FlowTest {
         save("100")
         await("₱0.00 of ₱100.00")
         nav("Home")
-        rule.onNodeWithTag("preset2").performScrollTo().performClick()
+        choosePreset(2,"Lunch","₱80.00","Food")
+        nav("Add expense")
         balance("₱920.00")
         nav("Plan")
         await("Food · 80% of monthly limit reached")
@@ -174,7 +243,8 @@ class FlowTest {
         rule.onNodeWithTag("preset2").performScrollTo().performClick()
         save("20")
         await("₱20.00")
-        rule.onNodeWithTag("preset2").performScrollTo().performClick()
+        choosePreset(2,"Lunch","₱20.00","Food")
+        nav("Add expense")
         balance("₱900.00")
         nav("Plan")
         await("Food · 100% of monthly limit reached")

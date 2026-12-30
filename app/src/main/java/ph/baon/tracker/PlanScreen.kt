@@ -37,6 +37,28 @@ fun SafePanel(book: Ledger) {
 @Composable
 fun QuickAdd(book: Ledger, vm: TrackerModel, open: (Page) -> Unit) {
     var edit by rememberSaveable { mutableStateOf(false) }
+    var pendingSlot by rememberSaveable { mutableStateOf<Int?>(null) }
+    val selected = book.buttons.firstOrNull { it.slot == pendingSlot }
+    if (selected != null) {
+        val dismiss = { pendingSlot = null }
+        AlertDialog(
+            onDismissRequest = dismiss,
+            icon = { Symbol(categoryIcon(selected.name), incoming = false) },
+            title = { Text("Add ${selected.name}?") },
+            text = { Text("Record ${selected.amount.php()} under ${selected.category} for today?") },
+            confirmButton = {
+                Button(onClick = {
+                    if (pendingSlot == selected.slot) {
+                        dismiss()
+                        vm.addExpense(selected.name, selected.amount, {}) {
+                            expense(Expense(selected.amount, selected.category, book.day, selected.name))
+                        }
+                    }
+                }) { Text("Add expense") }
+            },
+            dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
+        )
+    }
     Column {
         Line {
             Title(if (edit) "Choose a preset" else "Quick add", Modifier.weight(1f))
@@ -50,9 +72,7 @@ fun QuickAdd(book: Ledger, vm: TrackerModel, open: (Page) -> Unit) {
                         if (edit) {
                             edit = false
                             open(Page.Shortcut(p))
-                        } else vm.save({ vm.message.value = "Added ${p.name} · ${p.amount.php()}" }) {
-                            expense(Expense(p.amount, p.category, book.day, p.name))
-                        }
+                        } else pendingSlot = p.slot
                     }) {
                     Column(Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -124,7 +144,9 @@ fun LazyListScope.planItems(book: Ledger, vm: TrackerModel, open: (Page) -> Unit
                             title = { Text("Pay ${bill.name}?") },
                             text = { Text("This adds a ${bill.amount.php()} school expense today.") },
                             confirmButton = {
-                                TextButton({ vm.save({ confirm = false }) { payBill(bill.id, book.day) } }) { Text("Pay now") }
+                                TextButton({
+                                    vm.addExpense(bill.name, bill.amount, { confirm = false }) { payBill(bill.id, book.day) }
+                                }) { Text("Pay now") }
                             }, dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } })
                     }
                 }

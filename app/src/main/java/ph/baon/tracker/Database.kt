@@ -32,11 +32,28 @@ abstract class Books {
     protected abstract suspend fun attach(id: Long, expense: Long): Int
 
     @Transaction
-    open suspend fun payBill(id: Long, day: Long) {
+    open suspend fun payBill(id: Long, day: Long): Long {
         val bill = bills().first { it.id == id }
         require(bill.expenseId == null) { "Already paid." }
         val expenseId = expense(Expense(bill.amount, "School", day, bill.name))
         check(attach(id, expenseId) == 1)
+        return expenseId
+    }
+
+    @Query("SELECT * FROM Expense WHERE id = :id")
+    protected abstract suspend fun expenseById(id: Long): Expense?
+    @Query("UPDATE Bill SET expenseId = NULL WHERE expenseId = :id")
+    protected abstract suspend fun reopenBill(id: Long)
+    @Delete protected abstract suspend fun deleteExpense(item: Expense): Int
+
+    // Remove just the selected row. Reopen its bill in the same transaction so
+    // no observer sees the cash restored without the corresponding reservation.
+    @Transaction
+    open suspend fun undoExpense(id: Long): Expense? {
+        val item = expenseById(id) ?: return null
+        reopenBill(id)
+        check(deleteExpense(item) == 1)
+        return item
     }
 
     @Transaction

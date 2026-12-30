@@ -14,7 +14,7 @@
 
 1. On **Home**, tap **Allowance** and choose a first payment date. Select one-time, daily, weekly or monthly.
 2. Open **Plan → School** to enter upcoming fees and deadlines. Baon estimates how much to set aside each week.
-3. Return to **Home** to see your daily spending amount. Log purchases with **Expense** or use the editable Fare, Lunch and Printing shortcuts.
+3. Return to **Home** to see your daily spending amount. Tap **Expense** for a manual entry. For Fare, Lunch or Printing, review the shortcut’s amount and category, then tap **Add expense** or **Cancel**. Change a shortcut using **Edit presets**.
 4. In **Goals**, set a savings target and deadline. Record deposits and withdrawals to update the progress bar and savings streak.
 
 ## Features
@@ -28,6 +28,12 @@
 | More | Compare this week with last week, view six months of spending, export CSV, set a nightly reminder and enable the app lock. |
 
 The home screen widget shows your balance and opens **Add expense**. Add it from **More** on supported launchers or use Android’s widget picker.
+
+## Correct a mistaken expense
+
+Tap **Undo** in the message that appears after saving an expense. If the message has disappeared, open **Activity**, select the expense, then tap **Undo expense → Remove**. Only that entry is removed, even if you logged the same amount twice.
+
+Undoing a school payment marks the bill unpaid again and restores its reservation when applicable. Removing an expense with a receipt deletes Baon’s private copy and leaves the original photo alone.
 
 ## How the numbers work
 
@@ -79,7 +85,7 @@ The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
 In PowerShell, replace `./gradlew` with `.\gradlew.bat`.
 
-The Android 17 emulator run for commit `f4a105d` passed 16 unit tests and 13 connected tests with no skips. Lint reported 0 errors and 16 warnings.
+The Android 17 emulator run for the confirmation and Undo update passed 16 unit tests and 17 connected tests with no skips. Lint reported 0 errors and 16 warnings.
 
 - [Unit tests](app/src/test/java/ph/baon/tracker) cover centavo arithmetic, overspending, date boundaries, budgets, debt, savings and CSV formatting.
 - [Connected tests](app/src/androidTest/java/ph/baon/tracker) exercise Room transactions, Compose flows, the widget, reminders and offline export.

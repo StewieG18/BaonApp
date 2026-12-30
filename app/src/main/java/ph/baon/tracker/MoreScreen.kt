@@ -96,7 +96,7 @@ fun Utilities(activity: MainActivity, book: Ledger, vm: TrackerModel) {
         setReminder(activity,value)
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) schedule(true) else vm.message.value = "Allow notifications in Android settings for reminders."
+        if (allowed) schedule(true) else vm.inform("Allow notifications in Android settings for reminders.")
     }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
@@ -107,7 +107,7 @@ fun Utilities(activity: MainActivity, book: Ledger, vm: TrackerModel) {
                         book.writeCsv(stream)
                     }.isSuccess
                 }
-                vm.message.value = if (success) "Transactions exported." else "Export failed. Choose a writable location."
+                vm.inform(if (success) "Transactions exported." else "Export failed. Choose a writable location.")
             }
         }
     }
@@ -124,7 +124,7 @@ fun Utilities(activity: MainActivity, book: Ledger, vm: TrackerModel) {
                     Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
                         PackageManager.PERMISSION_GRANTED -> permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     !activity.getSystemService(NotificationManager::class.java).areNotificationsEnabled() ->
-                        vm.message.value = "Allow notifications in Android settings for reminders."
+                        vm.inform("Allow notifications in Android settings for reminders.")
                     else -> schedule(true)
                 }
             })

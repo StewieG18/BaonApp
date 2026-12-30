@@ -36,6 +36,46 @@ class RoomTest {
         assertEquals(7000L,paid.balance)
     }
 
+    @Test fun undoTargetsOneOfTwoIdenticalPurchasesAndIsIdempotent() = runBlocking {
+        val fare = Expense(1500,"Fare",1,"Fare")
+        val first = dao.expense(fare)
+        val second = dao.expense(fare)
+        val limit = Budget("Fare",3000)
+        assertEquals(100,limit.threshold(dao.snapshot(1).used(limit)))
+        assertEquals(fare.copy(id=first),dao.undoExpense(first))
+        assertNull(dao.undoExpense(first))
+        val remaining = dao.snapshot(1)
+        assertEquals(second,remaining.expenses.single().id)
+        assertEquals(-1500L,remaining.balance)
+        assertEquals(0,limit.threshold(remaining.used(limit)))
+        dao.undoExpense(second)
+        val empty = dao.snapshot(1)
+        assertEquals(0L,empty.balance)
+        assertEquals(0L,empty.spent)
+        assertNull(empty.top)
+        assertTrue(empty.history().isEmpty())
+    }
+
+    @Test fun undoReopensOnlyTheLinkedSchoolBill() = runBlocking {
+        dao.put(Allowance(10000,1,Frequency.Weekly))
+        val bill = dao.bill(Bill("Fee",1000,2))
+        val other = dao.bill(Bill("Fee",1000,2))
+        val payment = dao.payBill(bill,1)
+        val otherPayment = dao.payBill(other,1)
+        val safe = dao.snapshot(1).safe
+        dao.undoExpense(payment)
+        val result = dao.snapshot(1)
+        assertEquals(9000L,result.balance)
+        assertEquals(1000L,result.reserved)
+        assertEquals(safe,result.safe)
+        assertNull(result.bills.first { it.id == bill }.expenseId)
+        assertEquals(otherPayment,result.bills.first { it.id == other }.expenseId)
+        dao.payBill(bill,1)
+        assertNull(dao.undoExpense(payment))
+        assertEquals(8000L,dao.snapshot(1).balance)
+        assertEquals(2,dao.expenses().size)
+    }
+
     @Test fun atomicSweepAndPartialPayments() = runBlocking {
         val jan = java.time.LocalDate.of(2025,1,1).toEpochDay()
         dao.put(Allowance(5000,jan-1,Frequency.Once))

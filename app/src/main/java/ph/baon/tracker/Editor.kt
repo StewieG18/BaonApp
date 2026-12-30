@@ -80,6 +80,7 @@ fun Editor(page: Page, vm: TrackerModel, book: Ledger, close: () -> Unit) {
                 Title(item.amount.php())
                 Text(item.category + " · " + item.day.pretty())
                 if (item.note.isNotEmpty()) Text(item.note)
+                TextButton({ deleting = true }) { Text("Undo expense", color = Rust) }
                 item.receipt?.let { Receipt(it) }
                 return@Panel
             }
@@ -118,10 +119,12 @@ fun Editor(page: Page, vm: TrackerModel, book: Ledger, close: () -> Unit) {
                 if (cents == null) error = "Enter ₱0.01 to ₱999,999,999.99 with at most two decimal places."
                 else if (page == Page.Target && name.isBlank()) error = "Enter a name."
                 else if (page == Page.Spend && category.isBlank()) error = "Enter a category."
-                else vm.save(close) {
+                else if (page == Page.Spend) {
+                    val item = Expense(cents, category.trim(), day, note.trim())
+                    vm.addExpense(item.category, cents, close) { with(vm) { record(item, uri) } }
+                } else vm.save(close) {
                     when (page) {
                         is Page.Income -> put(Allowance(cents, day, frequency, existing?.id ?: 0))
-                        Page.Spend -> with(vm) { record(Expense(cents, category.trim(), day, note.trim()), uri) }
                         Page.Target -> goal(Goal(name.trim(), cents, day))
                         is Page.Move -> transfer(Transfer(page.goal.id, cents, book.day, page.deposit))
                         else -> Unit
@@ -130,6 +133,23 @@ fun Editor(page: Page, vm: TrackerModel, book: Ledger, close: () -> Unit) {
             }
             if (existing != null) TextButton({ deleting = true }) { Text("Delete allowance", color = Rust) }
         }
+    }
+    if (deleting && page is Page.Detail) {
+        val item = page.item
+        val bill = book.bills.firstOrNull { it.expenseId == item.id }
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text("Remove expense?") },
+            text = {
+                Text(buildString {
+                    append("Remove ${item.amount.php()} from ${item.category} on ${item.day.pretty()}?")
+                    if (bill != null) append(" ${bill.name} will be marked unpaid.")
+                    if (item.receipt != null) append(" The saved receipt copy will also be removed.")
+                })
+            },
+            confirmButton = { TextButton({ vm.undo(item.id, close) }) { Text("Remove", color = Rust) } },
+            dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } }
+        )
     }
     if (deleting && existing != null) AlertDialog(onDismissRequest = { deleting = false },
         title = { Text("Delete allowance?") },

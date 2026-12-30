@@ -114,8 +114,19 @@ fun Tracker(activity: MainActivity, addExpense: Boolean, consumed: () -> Unit, v
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(message) {
-        message?.let { snackbar.showSnackbar(it); vm.message.value = null }
+    LaunchedEffect(message, page) {
+        val notice = message ?: return@LaunchedEffect
+        val id = notice.expenseId
+        // Never show an old Undo over the editor for a different expense.
+        if (id == null || page == null) {
+            val result = snackbar.showSnackbar(
+                message = notice.text,
+                actionLabel = if (id != null) "Undo" else null,
+                duration = if (id != null) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (id != null && result == SnackbarResult.ActionPerformed) vm.undo(id)
+        }
+        vm.message.compareAndSet(notice, null)
     }
     val close = { page = null }
     val open: (Page) -> Unit = { page = it }
@@ -124,7 +135,11 @@ fun Tracker(activity: MainActivity, addExpense: Boolean, consumed: () -> Unit, v
             if (page != null) close() else tab = Tab.Home
         }
     }
-    Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(snackbar) },
+    Scaffold(containerColor = Paper, snackbarHost = {
+        SnackbarHost(snackbar) { data ->
+            Snackbar(data, containerColor = Pine, contentColor = Color.White, actionColor = Lime)
+        }
+    },
         modifier = Modifier.imePadding(), bottomBar = {
             if (page == null) NavigationBar(containerColor = Color.White) {
                 Tab.entries.forEach {
